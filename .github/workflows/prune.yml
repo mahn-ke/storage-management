@@ -18,7 +18,29 @@ jobs:
       volumes: ${{ steps.check-volumes.outputs.volumes }}
       has-volumes: ${{ steps.check-volumes.outputs.has-volumes }}
     steps:
-      - run: docker system prune -a --force
+      # Not "docker system prune": it also deletes stopped containers. A deploy cancelled while
+      # recreating a service leaves the new container in "Created" state; pruning it (and then
+      # its now unused image) took invoices offline until the next deploy. Images still used by
+      # a stopped container are kept, so a restart or "docker start" brings the service back.
+      - name: Prune unused images, build cache and networks
+        run: |
+          docker image prune -a --force
+          docker builder prune -a --force
+          docker network prune --force
+
+      - name: Report services that should be running but are not
+        shell: pwsh
+        run: |
+          # A container with a restart policy that is not running is a service that is down
+          $down = @(docker ps -a --filter status=created --filter status=exited --filter status=dead --format '{{.ID}}' |
+            Where-Object { $_ } |
+            ForEach-Object { docker inspect $_ | ConvertFrom-Json } |
+            Where-Object { $_.HostConfig.RestartPolicy.Name -in 'always', 'unless-stopped' })
+          foreach ($container in $down) {
+            $name = $container.Name.TrimStart('/')
+            Write-Host "::warning title=Service container not running::$name is $($container.State.Status) (restart policy $($container.HostConfig.RestartPolicy.Name)); redeploy its service"
+          }
+          "$($down.Count) service container(s) not running"
 
       - name: Check for dangling volumes
         id: check-volumes
