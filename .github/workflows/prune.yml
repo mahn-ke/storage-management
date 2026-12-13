@@ -24,17 +24,17 @@ jobs:
         id: check-volumes
         shell: pwsh
         run: |
-          $volumes = docker volume ls -f dangling=true -q
-          if ($null -eq $volumes) { $volumes = "" }
-          echo "volumes<<EOF" >> "$env:GITHUB_OUTPUT"
-          echo "$volumes" >> "$env:GITHUB_OUTPUT"
-          echo "EOF" >> "$env:GITHUB_OUTPUT"
-          echo "has-volumes=$($volumes.Trim() -ne '')".ToLower() >> "$env:GITHUB_OUTPUT"
-          echo "volumes<<EOF"
-          echo "$volumes"
-          echo "EOF"
-          echo "has-volumes=$($volumes.Trim() -ne '')".ToLower()
-          
+          # An array even for 0 or 1 volumes: with several, "$volumes" joined them with spaces and
+          # "-ne ''" filtered the array instead of comparing, so has-volumes was never "true"
+          $volumes = @(docker volume ls -f dangling=true -q | Where-Object { $_ })
+          $hasVolumes = ($volumes.Count -gt 0).ToString().ToLower()
+          "volumes<<EOF" >> $env:GITHUB_OUTPUT
+          $volumes | ForEach-Object { $_ >> $env:GITHUB_OUTPUT }
+          "EOF" >> $env:GITHUB_OUTPUT
+          "has-volumes=$hasVolumes" >> $env:GITHUB_OUTPUT
+          Write-Host "$($volumes.Count) dangling volume(s):"
+          $volumes | ForEach-Object { Write-Host "  $_" }
+
   cleanup-volumes:
     runs-on: hetzner2
     environment: production
