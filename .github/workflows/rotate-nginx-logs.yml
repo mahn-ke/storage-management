@@ -1,0 +1,27 @@
+name: Rotate NGINX logs
+
+# access.log grew to 2.6 GB without rotation; fah-break reads all of it every 30 seconds
+on:
+  push:
+    branches: [ "main" ]
+    paths:
+      - 'tools/Rotate-NginxLogs.ps1'
+      - '.github/workflows/rotate-nginx-logs.yml'
+  workflow_dispatch:
+  schedule:
+    - cron: '43 0 * * *' # 0:43 UTC daily (odd minute, away from the top-of-hour rush)
+
+concurrency:
+  group: rotate-nginx-logs
+  cancel-in-progress: false
+
+jobs:
+  rotate:
+    runs-on: hetzner2
+    steps:
+      - uses: actions/checkout@v7
+
+      # NGINX_HOME is set on the runner, as for the deploys; keeps 14 days of gzipped archives
+      - name: Rotate access.log and error.log
+        shell: pwsh
+        run: ./tools/Rotate-NginxLogs.ps1 -KeepDays 14
